@@ -2692,6 +2692,12 @@ pub(crate) fn adopt_account(
     fetched_cards: &[&str],
 ) -> CoreResult<Option<i64>> {
     let iban = normalize_iban(iban);
+    // Scalable supplies no stable account number or IBAN. Never guess when
+    // multiple accounts of the same kind are returned.
+    let scalable = external_ref.starts_with("sc:");
+    if scalable && iban.is_empty() && fetched_cards.len() != 1 {
+        return Ok(None);
+    }
     // „Abrufweg umstellen“ marked it: the same way back finds it by its old
     // reference, also without an IBAN (a depot next to a deleted twin, #537)
     let switched: Option<i64> = conn
@@ -2738,7 +2744,7 @@ pub(crate) fn adopt_account(
         // Republic clearing account) may still adopt a single imported account
         // of the same kind and currency on this login (#1114); an account with
         // an IBAN of its own is otherwise never taken over without matching it
-        let widen = kind == AccountKind::CreditCard
+        let widen = scalable || kind == AccountKind::CreditCard
             || (kind == AccountKind::Checking
                 && (external_ref == "tr:cash"
                     || (external_ref.starts_with("sc:cash:") && fetched_cards.len() == 1)));
@@ -2751,6 +2757,9 @@ pub(crate) fn adopt_account(
                 (widen || !has_iban) && (currency.is_empty() || cur.is_empty() || *cur == currency)
             })
             .collect();
+        if scalable && rows.len() != 1 {
+            return Ok(None);
+        }
         if rows.iter().any(|r| own_ids.contains(&r.0)) {
             rows.retain(|r| own_ids.contains(&r.0));
         }
