@@ -1244,14 +1244,11 @@ pub(crate) fn store_fetch(
             .filter(|a| a.kind == AccountKind::Brokerage)
             .map(|a| a.account_number.as_str())
             .collect();
-        // Scalable cash accounts have no IBAN; never guess across multiple portfolios.
-        let fetched_scalable_cash: Vec<&str> = data
-            .accounts
-            .iter()
-            .filter(|a| a.external_ref.starts_with("sc:cash:"))
-            .map(|a| a.external_ref.as_str())
-            .collect();
         for acc in &data.accounts {
+            let fetched_scalable: Vec<&str> = data.accounts.iter()
+                .filter(|other| other.kind == acc.kind)
+                .map(|other| other.external_ref.as_str())
+                .collect();
             if blocked_refs.contains(&acc.external_ref) {
                 continue;
             }
@@ -1276,10 +1273,10 @@ pub(crate) fn store_fetch(
                     &acc.account_number,
                     &acc.currency,
                     acc.kind,
-                    if acc.kind == AccountKind::Brokerage {
+                    if acc.external_ref.starts_with("sc:") {
+                        &fetched_scalable
+                    } else if acc.kind == AccountKind::Brokerage {
                         &fetched_depots
-                    } else if acc.external_ref.starts_with("sc:cash:") {
-                        &fetched_scalable_cash
                     } else {
                         &fetched_cards
                     },
