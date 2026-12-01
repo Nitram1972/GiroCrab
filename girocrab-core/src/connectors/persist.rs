@@ -1303,7 +1303,15 @@ pub(crate) fn store_fetch(
                         |r| r.get::<_, bool>(0),
                     )? =>
                 {
-                    Some(adopt_past_deleted_twin(&tx, connection_id, id, acc)?.unwrap_or(id))
+                    let replacement = if acc.external_ref.starts_with("sc:") && acc.iban.trim().is_empty() {
+                        let count = data.accounts.iter().filter(|other| other.kind == acc.kind).count();
+                        crate::importers::moneymoney_db::adopt_deleted_scalable(
+                            &tx, connection_id, id, &acc.external_ref, &acc.currency, acc.kind, count,
+                        )?
+                    } else {
+                        adopt_past_deleted_twin(&tx, connection_id, id, acc)?
+                    };
+                    Some(replacement.unwrap_or(id))
                 }
                 other => other,
             };
