@@ -7385,3 +7385,28 @@ fn adopt_account_first_fetch_all_scalable_kinds() {
         assert_eq!(super::adopt_account(&db, login, reference, "", "", "EUR", kind, &[reference]).unwrap(), Some(original));
     }
 }
+
+#[test]
+fn adopt_account_unlinked_scalable_kinds() {
+    for (kind, reference) in [
+        (AccountKind::Checking, "sc:cash:portfolio"),
+        (AccountKind::Brokerage, "sc:depot:portfolio"),
+        (AccountKind::Savings, "sc:overnight:account"),
+        (AccountKind::Savings, "sc:fixedterm:account"),
+    ] {
+        let v = vault();
+        let login = v.add_bank_connection(
+            ConnectorKind::ScalableCapital, String::new(), "user@example.org".into(),
+        ).unwrap();
+        let db = v.db().unwrap();
+        let gid = Vault::ensure_group(&db, "Konten", "banknote", 1).unwrap();
+        db.execute(
+            "INSERT INTO accounts(connection_id, group_id, external_ref, name, currency, kind, iban, bank_name)
+             VALUES (NULL, ?1, 'moneymoney-db:original', 'Original', 'EUR', ?2, 'DE02100123450000000001', 'Scalable Capital')",
+            params![gid, kind.as_str()],
+        ).unwrap();
+        let original = db.last_insert_rowid();
+        assert_eq!(super::adopt_account(&db, login, reference, "", "", "EUR", kind, &[reference, "other"]).unwrap(), None);
+        assert_eq!(super::adopt_account(&db, login, reference, "", "", "EUR", kind, &[reference]).unwrap(), Some(original));
+    }
+}
