@@ -3015,6 +3015,9 @@ fn institution(key: &str) -> Option<String> {
     if let Some((_, name)) = ConnectorKind::enable_banking_target(key) {
         return Some(name.trim().to_lowercase());
     }
+    if key == ConnectorKind::ScalableCapital.as_str() {
+        return Some("scalable capital".to_string());
+    }
     (key == ConnectorKind::PayPal.as_str()).then(|| "paypal".to_string())
 }
 
