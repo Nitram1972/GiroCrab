@@ -7410,3 +7410,33 @@ fn adopt_account_unlinked_scalable_kinds() {
         assert_eq!(super::adopt_account(&db, login, reference, "", "", "EUR", kind, &[reference]).unwrap(), Some(original));
     }
 }
+
+#[test]
+fn adopt_account_rejects_ambiguous_unlinked_scalable_accounts() {
+    let v = vault();
+    let login = v
+        .add_bank_connection(
+            ConnectorKind::ScalableCapital,
+            String::new(),
+            "user@example.org".into(),
+        )
+        .unwrap();
+    let db = v.db().unwrap();
+    let gid = Vault::ensure_group(&db, "Konten", "banknote", 1).unwrap();
+    for reference in ["moneymoney-db:first", "moneymoney-db:second"] {
+        db.execute(
+            "INSERT INTO accounts(group_id, external_ref, name, currency, kind, bank_name)
+             VALUES (?1, ?2, 'Original', 'EUR', ?3, 'Scalable Capital')",
+            params![gid, reference, AccountKind::Checking.as_str()],
+        )
+        .unwrap();
+    }
+    let reference = "sc:cash:portfolio";
+    assert_eq!(
+        super::adopt_account(
+            &db, login, reference, "", "", "EUR", AccountKind::Checking, &[reference],
+        )
+        .unwrap(),
+        None
+    );
+}
