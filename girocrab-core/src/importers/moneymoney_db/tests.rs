@@ -7328,3 +7328,35 @@ fn role_reset_on_the_starter_tree_keeps_it_on_first_import() {
     assert_eq!((after.name, after.role), (cat.name, None));
     assert_eq!(stamp(&v), chosen);
 }
+
+#[test]
+fn adopt_account_replaces_deleted_scalable_duplicates() {
+    for (kind, reference) in [
+        (AccountKind::Checking, "sc:cash:portfolio"),
+        (AccountKind::Brokerage, "sc:depot:portfolio"),
+        (AccountKind::Savings, "sc:overnight:account"),
+    ] {
+        let v = vault();
+        let login = v.add_bank_connection(
+            ConnectorKind::ScalableCapital, String::new(), "user@example.org".into(),
+        ).unwrap();
+        let db = v.db().unwrap();
+        let gid = Vault::ensure_group(&db, "Konten", "banknote", 1).unwrap();
+        db.execute(
+            "INSERT INTO accounts(connection_id, group_id, external_ref, name, currency, kind)
+             VALUES (?1, ?2, 'moneymoney-db:original', 'Original', 'EUR', ?3)",
+            params![login, gid, kind.as_str()],
+        ).unwrap();
+        let original = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO accounts(connection_id, group_id, external_ref, name, currency, kind, deleted_ms)
+             VALUES (?1, ?2, ?3, 'Duplicate', 'EUR', ?4, 1000)",
+            params![login, gid, reference, kind.as_str()],
+        ).unwrap();
+        let deleted = db.last_insert_rowid();
+        assert_eq!(super::adopt_deleted_scalable(&db, login, deleted, reference, "EUR", kind, 2).unwrap(), None);
+        assert_eq!(super::adopt_deleted_scalable(&db, login, deleted, reference, "EUR", kind, 1).unwrap(), Some(original));
+        let ext: String = db.query_row("SELECT external_ref FROM accounts WHERE id = ?1", [original], |r| r.get(0)).unwrap();
+        assert_eq!(ext, reference);
+    }
+}
