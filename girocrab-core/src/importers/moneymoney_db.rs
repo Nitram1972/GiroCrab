@@ -2739,7 +2739,9 @@ pub(crate) fn adopt_account(
         // of the same kind and currency on this login (#1114); an account with
         // an IBAN of its own is otherwise never taken over without matching it
         let widen = kind == AccountKind::CreditCard
-            || (kind == AccountKind::Checking && external_ref == "tr:cash");
+            || (kind == AccountKind::Checking
+                && (external_ref == "tr:cash"
+                    || (external_ref.starts_with("sc:cash:") && fetched_cards.len() == 1)));
         // only accounts in the fetched currency ("" = any) are candidates, by card
         // number or not: a card in another currency is never taken over
         let currency = currency.trim().to_uppercase();

@@ -6198,6 +6198,56 @@ fn adopt_account_reuses_imported_trade_republic_checking_account_without_iban() 
     }
 }
 
+#[test]
+fn adopt_account_reuses_imported_scalable_checking_account_without_iban() {
+    let _p_dir = crate::test_support::TempDir::new("girocrab-sc-adopt");
+    let v = Vault::open(
+        _p_dir.join("v.db").to_string_lossy().to_string(),
+        vec![3u8; 32],
+    )
+    .unwrap();
+    let conn_id = v
+        .add_bank_connection(
+            ConnectorKind::ScalableCapital,
+            String::new(),
+            "user@example.org".into(),
+        )
+        .unwrap();
+    {
+        let db = v.db().unwrap();
+        let gid = Vault::ensure_group(&db, "Girokonten", "banknote", 1).unwrap();
+        db.execute(
+            "INSERT INTO accounts(connection_id, group_id, external_ref, name, bank_name, iban, currency, kind, balance_cents, balance_date, sf_symbol, sort_order, created_ms)
+             VALUES (?1, ?2, 'moneymoney-db:sc-cash-1', 'Verrechnungskonto', 'Scalable Capital', 'DE02100123450000000001', 'EUR', 'checking', 12345, '2026-11-18', 'banknote', 1, 1000)",
+            params![conn_id, gid],
+        )
+        .unwrap();
+        let adopted = super::adopt_account(
+            &db,
+            conn_id,
+            "sc:cash:portfolio",
+            "",
+            "",
+            "EUR",
+            AccountKind::Checking,
+            &["sc:cash:portfolio"],
+        )
+        .unwrap();
+        assert!(
+            adopted.is_some(),
+            "imported Scalable checking account must be adopted"
+        );
+        let ext: String = db
+            .query_row(
+                "SELECT external_ref FROM accounts WHERE id = ?1",
+                params![adopted.unwrap()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ext, "sc:cash:portfolio");
+    }
+}
+
 /// Imported depots (no IBAN) with these numbers on a fresh quirion login.
 fn login_with_imported_depots(numbers: &[&str]) -> (Arc<Vault>, i64, Vec<i64>) {
     let v = vault();
