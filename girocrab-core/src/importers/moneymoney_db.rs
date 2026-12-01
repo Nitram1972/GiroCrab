@@ -2740,6 +2740,19 @@ pub(crate) fn adopt_account(
             }
             rows.extend(found);
         }
+        if scalable {
+            let mut unlinked = conn.prepare(
+                "SELECT id, IFNULL(account_number, ''), replace(IFNULL(iban, ''), ' ', '') <> '',
+                        upper(IFNULL(currency, ''))
+                 FROM accounts WHERE connection_id IS NULL
+                   AND external_ref LIKE 'moneymoney-db:%'
+                   AND lower(trim(bank_name)) = 'scalable capital'
+                   AND kind = ?1 AND archived_unix IS NULL AND deleted_ms IS NULL",
+            )?;
+            rows.extend(unlinked.query_map([kind.as_str()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?.collect::<Result<Vec<_>, _>>()?);
+        }
         // Connectors that omit the IBAN (e.g. Amazon Visa web login, Trade
         // Republic clearing account) may still adopt a single imported account
         // of the same kind and currency on this login (#1114); an account with
